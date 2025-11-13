@@ -8,9 +8,8 @@ from agents.antigen import Antigen
 from agents.BCell import BCell
 from environment.immune_system import ImmuneSystem
 
-def main():
+def initialize_antigens()->List[Antigen]:
     # 1. Inicializa antígenos (serotipos de PCV)
-
     epitope_vectors = {
         "1":  [0.72, 0.15, 0.40, 0.85, 0.50],
         "5":  [0.68, 0.20, 0.35, 0.80, 0.55],
@@ -21,7 +20,6 @@ def main():
         "23F": [0.69, 0.19, 0.37, 0.81, 0.53],
     }
 
-    
     # Inicialización de la vacuna con los antígenos indicados
     antigens = [
         Antigen(id = 1,serotype="1", polysaccharide_ug=2.2, carrier_protein="TT", immunogenicity_factor=1.0, epitope_vector=epitope_vectors["1"]),
@@ -33,35 +31,39 @@ def main():
         Antigen(id = 7,serotype="23F", polysaccharide_ug=2.2, carrier_protein="TT", immunogenicity_factor=1.0, epitope_vector=epitope_vectors["23F"]),
     ]
 
-    def initialize_naive(num_cells: int = 1000, receptor_length: int = 5) -> List['BCell']:
-        """Genera células B naive con receptores aleatorios"""
-        return [
-            BCell(
-                id=i,
-                receptors=[random.random() for _ in range(receptor_length)]
-            ) for i in range(num_cells)
-        ]
+    return antigens
 
-    # 2. Inicializa sistema inmune
-    immune_system = ImmuneSystem(antigens, initialize_naive())
-    # 3. Simula esquema de vacunación y seguimiento
-    
-    antibody_levels = {s.serotype: [] for s in antigens}
+def initialize_naive_bcells(num_cells: int = 1000, receptor_length: int = 5) -> List['BCell']:
+    """Genera células B naive con receptores aleatorios"""
+    return [
+        BCell(
+            id=i,
+            receptors=[random.random() for _ in range(receptor_length)]
+        ) for i in range(num_cells)
+    ]
+
+def initialize_immune_system(antigens,naive_bcells) -> ImmuneSystem:
+    return ImmuneSystem(antigens,naive_bcells)
+
+def initialize_antibody_levels(antigens):
+    return {s.serotype: [] for s in antigens}
+
+def initialize():
+    antigens = initialize_antigens()
+    naive_bcells = initialize_naive_bcells()
+    immune_system = initialize_immune_system(antigens,naive_bcells)
+    antibody_levels = initialize_antibody_levels(antigens)
     time_points = list(range(SIMULATION_PARAMS["duration_days"]))
-        
-    for day in range(SIMULATION_PARAMS["duration_days"]):
-        # with open("log_simulacion.txt", "a") as f:
-        #     f.write(f"dia {day}\n")
-        # print(day)
-        inicio = time.perf_counter()
-        if day in SIMULATION_PARAMS["vaccination_schedule"]:
-            immune_system.vaccinate(antigens)
-        # Registrar datos diariamente
-        for serotype in antibody_levels:
-            antibody_levels[serotype].append(immune_system.antibody_levels[serotype])
-        immune_system.step()
-        fin = time.perf_counter()
-        # print(fin-inicio)
+
+    return antigens,immune_system,antibody_levels,time_points
+
+def is_vaccination_day(day):
+    return day in SIMULATION_PARAMS["vaccination_schedule"]
+
+def record_antibody_levels_for_serotype(serotype,antibody_levels,immune_system):
+    antibody_levels[serotype].append(immune_system.antibody_levels[serotype])
+
+def plot_antibody_level_count_per_serotype(antibody_levels,time_points):
     plt.figure(figsize=(12, 7))
     for serotype, levels in antibody_levels.items():
         plt.plot(time_points, levels, label=f"Serotipo {serotype}", alpha=0.8)
@@ -73,7 +75,20 @@ def main():
     plt.legend()
     plt.grid(True, alpha=0.3)
     plt.show()
+
+def main():
+
+    antigens,immune_system,antibody_levels,time_points = initialize()
+        
+    for day in time_points:
+        if is_vaccination_day(day):
+            immune_system.vaccinate(antigens)
+        # Registrar datos diariamente
+        for serotype in antibody_levels:
+            record_antibody_levels_for_serotype(serotype,antibody_levels,immune_system)
+        immune_system.step()
     
+    plot_antibody_level_count_per_serotype(antibody_levels,time_points)
 
 if __name__ == "__main__":
     main()
